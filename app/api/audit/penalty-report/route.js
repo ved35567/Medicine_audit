@@ -540,13 +540,30 @@ const addMedicineSheet = (workbook, groups, medicineData) => {
     for (const [index, status] of ["Excess", "Shortage"].entries()) {
       const row = worksheet.getRow(rowNumber++);
       const values = data?.[status.toLowerCase()] || [];
+      const medicineText = values.join(", ");
+      const medicineRichText = values.flatMap((value, valueIndex) => {
+        const separatorIndex = value.lastIndexOf(":");
+        const parts = valueIndex ? [{ text: ", " }] : [];
+        if (separatorIndex < 0) {
+          return [...parts, { text: value }];
+        }
+
+        return [
+          ...parts,
+          { text: value.slice(0, separatorIndex + 1) },
+          {
+            text: value.slice(separatorIndex + 1),
+            font: { bold: true },
+          },
+        ];
+      });
       setRowValues(row, 1, [
         index + 1,
         group.mmuName,
         status,
-        values.join(", "),
+        medicineRichText.length ? { richText: medicineRichText } : "",
       ]);
-      row.height = Math.max(24, Math.ceil(values.join(", ").length / 70) * 15);
+      row.height = Math.max(24, Math.ceil(medicineText.length / 70) * 15);
       for (let column = 1; column <= 4; column++) {
         applyCellStyle(row.getCell(column), column === 4 ? "left" : "center", true);
       }
