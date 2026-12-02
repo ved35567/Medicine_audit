@@ -26,7 +26,8 @@ const fileTypes = [
     key: "checklist",
     category: "Checklist",
     title: "Checklist Penalty File",
-    description: "One file per selected MMU; filename must include Checklist.",
+    description:
+      "One file per selected MMU; filename must include Checklist or Inspection.",
   },
 ];
 
@@ -196,7 +197,7 @@ export default function PenaltyReportPage() {
           <h1 className="mt-1 text-2xl font-bold text-slate-900">Penalty Report</h1>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
             Select one or more MMUs for the same audit date. Upload a matching
-            Equipment and Checklist file for each selected MMU.
+            Equipment and Checklist/Inspection file for each selected MMU.
           </p>
         </div>
 
@@ -279,8 +280,9 @@ export default function PenaltyReportPage() {
 
           <p className="mb-5 text-xs leading-5 text-slate-500">
             Each selected MMU needs one file in each section. Every filename
-            must include the MMU name and the section name, for example,
-            Durg-MMU02_Equipment.xlsx.
+            must include the MMU name and section name. Use Equipment for the
+            Equipment section, and Checklist or Inspection for the Checklist
+            section, for example Durg-MMU02_Inspection.xlsx.
           </p>
 
           <div className="grid gap-5 md:grid-cols-2">
