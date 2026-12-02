@@ -20,14 +20,15 @@ const fileTypes = [
     key: "equipment",
     category: "Equipment",
     title: "Equipment Penalty File",
-    description: "One file per selected MMU; filename must include Equipment.",
+    description:
+      "Optional when there are no equipment penalties. Filename must include Equipment.",
   },
   {
     key: "checklist",
     category: "Checklist",
     title: "Checklist Penalty File",
     description:
-      "One file per selected MMU; filename must include Checklist or Inspection.",
+      "Optional when there are no checklist penalties. Filename must include Checklist or Inspection.",
   },
 ];
 
@@ -93,13 +94,6 @@ export default function PenaltyReportPage() {
       setMessage({
         type: "error",
         text: "Please select at least one MMU and an audit date.",
-      });
-      return;
-    }
-    if (!files.equipment.length || !files.checklist.length) {
-      setMessage({
-        type: "error",
-        text: "Please upload Equipment and Checklist files for the selected MMUs.",
       });
       return;
     }
@@ -279,10 +273,9 @@ export default function PenaltyReportPage() {
           </div>
 
           <p className="mb-5 text-xs leading-5 text-slate-500">
-            Each selected MMU needs one file in each section. Every filename
-            must include the MMU name and section name. Use Equipment for the
-            Equipment section, and Checklist or Inspection for the Checklist
-            section, for example Durg-MMU02_Inspection.xlsx.
+            Upload files only for sections with penalty data. Either section may
+            be left empty. Every uploaded filename must include the MMU name and
+            section name, for example Durg-MMU02_Inspection.xlsx.
           </p>
 
           <div className="grid gap-5 md:grid-cols-2">

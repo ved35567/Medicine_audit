@@ -573,9 +573,7 @@ const createBadRequest = (message) => {
 };
 
 const assignFilesToMmus = (files, selectedMmus, incidentType) => {
-  if (!files.length) {
-    throw createBadRequest(`Upload an ${incidentType} file for each selected MMU.`);
-  }
+  if (!files.length) return new Map();
 
   const assignments = new Map();
   for (const file of files) {
@@ -595,13 +593,6 @@ const assignFilesToMmus = (files, selectedMmus, incidentType) => {
       );
     }
     assignments.set(mmuName, file);
-  }
-
-  const missingMmus = selectedMmus.filter((mmuName) => !assignments.has(mmuName));
-  if (missingMmus.length) {
-    throw createBadRequest(
-      `Missing ${incidentType} file(s) for: ${missingMmus.join(", ")}.`,
-    );
   }
 
   return assignments;
@@ -679,20 +670,26 @@ export async function POST(request) {
         vendor: mmu.mmu_vendor_name || "",
         phase: String(mmu.phase || "").replace(/^phase[-\s]*/i, ""),
       };
-      const equipmentRecords = await parseInputFile(
-        equipmentByMmu.get(selectedMmu),
-        "Equipment",
-        selectedMmu,
-        selectedDate,
-        mmuMetadata,
-      );
-      const checklistRecords = await parseInputFile(
-        checklistByMmu.get(selectedMmu),
-        "Checklist",
-        selectedMmu,
-        selectedDate,
-        mmuMetadata,
-      );
+      const equipmentFile = equipmentByMmu.get(selectedMmu);
+      const checklistFile = checklistByMmu.get(selectedMmu);
+      const equipmentRecords = equipmentFile
+        ? await parseInputFile(
+            equipmentFile,
+            "Equipment",
+            selectedMmu,
+            selectedDate,
+            mmuMetadata,
+          )
+        : [];
+      const checklistRecords = checklistFile
+        ? await parseInputFile(
+            checklistFile,
+            "Checklist",
+            selectedMmu,
+            selectedDate,
+            mmuMetadata,
+          )
+        : [];
       const matchingEquipment = equipmentRecords.filter(
         (record) =>
           record.mmuName.toLowerCase() === selectedMmu.toLowerCase() &&
