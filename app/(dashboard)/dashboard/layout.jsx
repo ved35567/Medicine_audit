@@ -32,6 +32,7 @@ export default function DashboardLayout({ children }) {
     { name: "Capture Application Stock", href: "/dashboard/capture_application_stock", icon: FileSpreadsheet },
     { name: "Medicine Audit Reports", href: "/dashboard/medicine_audit_report", icon: BriefcaseMedical },
     { name: "Excess & Shortage", href: "/dashboard/excess_shortage", icon: AlertTriangle },
+    { name: "Penalty Report", href: "/dashboard/penalty_report", icon: FileSpreadsheet },
   ];
 
   useEffect(() => {

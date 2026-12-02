@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import MedicineAudit from "@/models/MedicineAudit";
 import StockImport from "@/models/MedicineStockItem";
+import { getExcessShortageItems } from "@/lib/excessShortage";
 
 const authCookieName = "dashboardAuth";
 
@@ -10,11 +11,6 @@ const validateAuth = (request) =>
   request.cookies.get(authCookieName)?.value === "true";
 
 const isValidDateString = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value || "");
-
-const normalizeCode = (value) =>
-  String(value || "")
-    .trim()
-    .toUpperCase();
 
 const capitalize = (value) =>
   String(value || "")
@@ -198,46 +194,11 @@ export async function GET(request) {
 
     for (const auditRecord of [audit]) {
       const stockImport = stockByAuditId.get(String(auditRecord._id));
-
-      const stockMap = new Map(
-        (stockImport?.medicines || []).map((item) => [
-          normalizeCode(item.drug_code),
-          Number(item.application_stock || 0),
-        ]),
+      const matchingMedicines = getExcessShortageItems(
+        auditRecord,
+        stockImport,
+        status,
       );
-
-      const matchingMedicines = [];
-      const medicines = Array.isArray(auditRecord.medicines)
-        ? auditRecord.medicines
-        : [];
-
-      for (const medicine of medicines) {
-        const applicationStock = Number(
-          stockMap.get(normalizeCode(medicine.drug_code)) ?? 0,
-        );
-
-        const physicalStock = Number(medicine.physical_quantity || 0);
-
-        let computedStatus = "";
-
-        if (physicalStock > applicationStock) {
-          computedStatus = "excess";
-        } else if (physicalStock < applicationStock) {
-          computedStatus = "shortage";
-        } else {
-          computedStatus = "equal";
-        }
-
-        if (computedStatus !== status) {
-          continue;
-        }
-
-        const difference = applicationStock - physicalStock;
-
-        if (Math.abs(difference) >= 100) {
-          matchingMedicines.push(`${medicine.medicine_name}:${Math.abs(difference)}`);
-        }
-      } // end for (const medicine of medicines)
 
       if (!matchingMedicines.length) {
         continue;
