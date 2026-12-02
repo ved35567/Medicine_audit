@@ -143,7 +143,7 @@ const parseWorkbookFile = async (
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(Buffer.from(await file.arrayBuffer()));
   const records = [];
-  let hasZeroPenaltyRows = false;
+  let hasPenaltyColumns = false;
 
   for (const worksheet of workbook.worksheets) {
     let columns = null;
@@ -156,6 +156,7 @@ const parseWorkbookFile = async (
       }
     }
     if (!columns) continue;
+    hasPenaltyColumns = true;
 
     for (let rowNumber = headerRowNumber + 1; rowNumber <= worksheet.rowCount; rowNumber++) {
       const row = worksheet.getRow(rowNumber);
@@ -177,19 +178,7 @@ const parseWorkbookFile = async (
       const sourceType = valueAsText(field("type"));
       const details = valueAsText(field("details"));
       const amount = parseAmount(field("amount"));
-      if (amount === 0) {
-        hasZeroPenaltyRows = true;
-        continue;
-      }
-      const hasData = [
-        sourceMmu,
-        sourceDate,
-        sourceVendor,
-        sourcePhase,
-        sourceType,
-        details,
-      ].some(Boolean) || amount !== null;
-      if (!hasData) continue;
+      if (amount === null || amount === 0) continue;
 
       const parsedDate = parseDate(field("date"));
       if (sourceDate && !parsedDate) {
@@ -197,7 +186,7 @@ const parseWorkbookFile = async (
           `Invalid incident date on worksheet "${worksheet.name}", row ${rowNumber}.`,
         );
       }
-      if (!details || amount === null) {
+      if (!details) {
         throw new Error(
           `Incomplete penalty data on worksheet "${worksheet.name}", row ${rowNumber}.`,
         );
@@ -215,9 +204,9 @@ const parseWorkbookFile = async (
     }
   }
 
-  if (!records.length && !hasZeroPenaltyRows) {
+  if (!hasPenaltyColumns) {
     throw new Error(
-      "No penalty rows were found. Check that the workbook has an incident description and penalty amount column.",
+      "No penalty columns were found. Check that the workbook has an incident description and penalty amount column.",
     );
   }
 
@@ -232,6 +221,11 @@ const parsePdfFile = async (
   mmuMetadata,
 ) => {
   const parsed = await pdfParse(Buffer.from(await file.arrayBuffer()));
+  if (!parsed.text.trim()) {
+    throw new Error(
+      "No readable text was found. Use a text-based PDF with penalty details.",
+    );
+  }
   const lines = parsed.text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const blocks = [];
   let currentBlock = "";
@@ -265,8 +259,7 @@ const parsePdfFile = async (
       block.match(/\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b/) ||
       block.match(/\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b/);
     const amountMatch = block.match(/(?:₹\s*)?(-?\d[\d,]*(?:\.\d+)?)(?:\s*\/-)?\s*$/);
-    if (!amountMatch) return null;
-    const amount = parseAmount(amountMatch[1]);
+    const amount = amountMatch ? parseAmount(amountMatch[1]) : null;
     if (amount === 0) return { amount };
 
     const beforeMmu = mmuMatch
@@ -278,11 +271,20 @@ const parsePdfFile = async (
       : "";
     const phaseMatch = afterMmu.match(/\b\d+\b/);
     let details = dateMatch
-      ? block.slice(dateMatch.index + dateMatch[0].length, amountMatch.index).trim()
-      : block.slice(0, amountMatch.index).trim().replace(/^\d+[.)]?\s*/, "");
+      ? block
+          .slice(
+            dateMatch.index + dateMatch[0].length,
+            amountMatch ? amountMatch.index : block.length,
+          )
+          .trim()
+      : block
+          .slice(0, amountMatch ? amountMatch.index : block.length)
+          .trim()
+          .replace(/^\d+[.)]?\s*/, "");
     details = details.replace(/^(?:Equipment|Checklist)\s+/i, "");
 
     if (!details) return null;
+    if (amount === null) return { amount: null };
     return {
       vendor: beforeMmu.join(" ") || mmuMetadata.vendor,
       mmuName: mmuMatch?.[0] || selectedMmu,
@@ -301,7 +303,9 @@ const parsePdfFile = async (
     );
   }
 
-  const records = parsedRecords.filter((record) => record.amount !== 0);
+  const records = parsedRecords.filter(
+    (record) => record.amount !== null && record.amount !== 0,
+  );
   return records;
 };
 
@@ -450,7 +454,7 @@ const addPenaltySheet = (workbook, groups) => {
     const totalRow = worksheet.getRow(rowNumber++);
     worksheet.mergeCells(rowNumber - 1, 1, rowNumber - 1, 7);
     totalRow.getCell(1).value = "Grand Total";
-    totalRow.getCell(8).value = total;
+    totalRow.getCell(8).value = group.records.length ? total : "";
     totalRow.height = 22;
     applyCellStyle(totalRow.getCell(1), "center");
     applyCellStyle(totalRow.getCell(8), "center");
@@ -699,23 +703,37 @@ export async function POST(request) {
           record.mmuName.toLowerCase() === selectedMmu.toLowerCase() &&
           record.auditDate === selectedDate,
       );
-      if (!matchingEquipment.length && !matchingChecklist.length) {
+      if (
+        !matchingEquipment.length &&
+        !matchingChecklist.length &&
+        (equipmentRecords.length || checklistRecords.length)
+      ) {
         throw createBadRequest(
           `No penalty rows were found for ${selectedMmu} on ${selectedDate}.`,
         );
       }
       selectedRecords.push(...matchingEquipment, ...matchingChecklist);
     }
-    const groups = groupRecords(selectedRecords);
+    const groupsByMmuAndDate = new Map(
+      groupRecords(selectedRecords).map((group) => [
+        `${group.mmuName.toLowerCase()}|${group.auditDate}`,
+        group,
+      ]),
+    );
+    const groups = selectedMmus.map((selectedMmu) => {
+      const groupKey = `${selectedMmu.toLowerCase()}|${selectedDate}`;
+      const existingGroup = groupsByMmuAndDate.get(groupKey);
+      if (existingGroup) return existingGroup;
 
-    if (!groups.length) {
-      return NextResponse.json(
-        {
-          error: `No penalty records were found for the selected MMUs on ${selectedDate}. Check the uploaded files.`,
-        },
-        { status: 404 },
-      );
-    }
+      const mmu = mmuByName.get(selectedMmu);
+      return {
+        mmuName: selectedMmu,
+        auditDate: selectedDate,
+        vendor: mmu.mmu_vendor_name || "",
+        phase: String(mmu.phase || "").replace(/^phase[-\s]*/i, ""),
+        records: [],
+      };
+    });
 
     if (!mongoose.connections[0]?.readyState) {
       await mongoose.connect(process.env.MONGODB_URI);
